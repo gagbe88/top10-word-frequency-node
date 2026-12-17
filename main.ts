@@ -13,12 +13,6 @@ function findInput(dir) {
   return names.length > 0 ? names[0] : null;
 }
 
-function hashWord(buf, start, len) {
-  let h = 2166136261;
-  for (let i = start; i < start + len; i++) h = Math.imul(h ^ buf[i], 16777619);
-  return h | 0;
-}
-
 function main() {
   const name = findInput(IN_DIR);
   if (name === null) return;
@@ -33,6 +27,7 @@ function main() {
   let starts = new Int32Array(cap).fill(-1);
   let lens = new Int32Array(cap);
   let counts = new Int32Array(cap);
+  let hashes = new Int32Array(cap);
   let distinct = 0;
   let growAt = (cap * 3) >> 2;
 
@@ -58,11 +53,14 @@ function main() {
           starts[idx] = start;
           lens[idx] = i - start;
           counts[idx] = 1;
+          hashes[idx] = h;
           distinct++;
           placed = true;
           break;
         }
-        if (lens[idx] === i - start) {
+        // the stored hash and length reject nearly every colliding entry before any bytes are
+        // compared, which is what keeps collision heavy inputs cheap
+        if (hashes[idx] === h && lens[idx] === i - start) {
           let k = 0;
           const lim = i - start;
           while (k < lim && buf[s + k] === buf[start + k]) k++;
@@ -81,18 +79,23 @@ function main() {
         const ns = new Int32Array(ncap).fill(-1);
         const nl = new Int32Array(ncap);
         const nc = new Int32Array(ncap);
+        const nh = new Int32Array(ncap);
         for (let j = 0; j <= mask; j++) {
           const s = starts[j];
           if (s < 0) continue;
-          let p = hashWord(buf, s, lens[j]) & nmask;
+          // the hash already stored for the entry is reused, so a grow costs no rehashing work
+          const hj = hashes[j];
+          let p = hj & nmask;
           while (ns[p] >= 0) p = (p + 1) & nmask;
           ns[p] = s;
           nl[p] = lens[j];
           nc[p] = counts[j];
+          nh[p] = hj;
         }
         starts = ns;
         lens = nl;
         counts = nc;
+        hashes = nh;
         cap = ncap;
         mask = nmask;
         growAt = (cap * 3) >> 2;
@@ -108,10 +111,11 @@ function main() {
         starts[idx] = start;
         lens[idx] = n - start;
         counts[idx] = 1;
+        hashes[idx] = h;
         distinct++;
         break;
       }
-      if (lens[idx] === n - start) {
+      if (hashes[idx] === h && lens[idx] === n - start) {
         let k = 0;
         const lim = n - start;
         while (k < lim && buf[s + k] === buf[start + k]) k++;
